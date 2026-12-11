@@ -4,124 +4,320 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="theme-color" content="#10111a">
-
-    <title>HabitTracker</title>
-
+    <title>HabitTracker PRO</title>
     <link rel="stylesheet" href="style.css">
-    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 </head>
-
 <body>
 
-    <div class="app">
+<div class="app">
 
-        <header class="header">
+    <aside class="sidebar">
+        <div class="brand">
+            <div class="brand-icon">H</div>
             <div>
-                <h1>Habit<span>Tracker</span></h1>
-                <p>Твой прогресс начинается сегодня.</p>
+                <h2>Habit<span>Tracker</span></h2>
+                <small>PERSONAL PRODUCTIVITY</small>
+            </div>
+        </div>
+
+        <div class="sidebar-label">WORKSPACE</div>
+
+        <nav>
+            <button class="nav-item active" data-page="dashboard">
+                <span>◫</span> Обзор
+            </button>
+            <button class="nav-item" data-page="habits">
+                <span>◉</span> Привычки
+            </button>
+            <button class="nav-item" data-page="goals">
+                <span>◎</span> Мои цели
+            </button>
+            <button class="nav-item" data-page="calendar">
+                <span>▦</span> Календарь
+            </button>
+            <button class="nav-item" data-page="statistics">
+                <span>▥</span> Аналитика
+            </button>
+            <button class="nav-item" data-page="achievements">
+                <span>✧</span> Достижения
+            </button>
+        </nav>
+
+        <div class="sidebar-bottom">
+            <div class="level-card">
+                <div class="level-top">
+                    <span>ТВОЙ УРОВЕНЬ</span>
+                    <span id="levelNumber">1</span>
+                </div>
+                <div class="level-progress">
+                    <div id="levelProgress"></div>
+                </div>
+                <small id="xpText">0 XP</small>
             </div>
 
-            <div class="profile" id="profile">
-                👤
+            <div class="user-card">
+                <div class="avatar">H</div>
+                <div>
+                    <strong>Мой профиль</strong>
+                    <small id="profileXP">Уровень 1</small>
+                </div>
+            </div>
+        </div>
+    </aside>
+
+    <main class="main">
+
+        <header class="topbar">
+            <div>
+                <div class="breadcrumb">WORKSPACE / <span id="pageName">OVERVIEW</span></div>
+                <h1 id="pageTitle">Добро пожаловать 👋</h1>
+                <p id="pageSubtitle">Каждый день — возможность стать лучше.</p>
+            </div>
+
+            <div class="top-actions">
+                <div class="date-badge" id="currentDate"></div>
+                <button class="refresh-button" onclick="loadDashboard()">↻</button>
             </div>
         </header>
 
-        <main>
+        <section class="page active" id="dashboard">
 
-            <section class="welcome">
-                <p id="currentDate">ТВОЙ ДЕНЬ</p>
-                <h2>Стань лучше,<br>чем был вчера.</h2>
-                <p>Маленькие шаги создают большие результаты.</p>
-            </section>
-
-            <section class="progress-card">
-                <div class="section-heading">
-                    <h3>Твой прогресс</h3>
-                    <span id="progressPercent">0%</span>
-                </div>
-
-                <div class="progress-track">
-                    <div id="progressBar"></div>
-                </div>
-
-                <p id="progressText">Выполнено 0 из 0 привычек</p>
-            </section>
-
-            <section class="habits-section">
-
-                <div class="section-heading">
-                    <div>
-                        <h3>Мои привычки</h3>
-                        <p>Каждый день имеет значение</p>
-                    </div>
-
-                    <button class="add-button" onclick="openHabitForm()">
-                        +
+            <div class="hero">
+                <div>
+                    <span class="hero-label">YOUR PERSONAL GROWTH</span>
+                    <h2>Маленькие шаги.<br><span>Большие результаты.</span></h2>
+                    <p>Продолжай работать над собой. Твой прогресс уже имеет значение.</p>
+                    <button class="primary-button" onclick="showPage('habits')">
+                        Продолжить развитие →
                     </button>
                 </div>
+                <div class="hero-decoration">
+                    <div class="hero-circle">✦</div>
+                    <div class="hero-orbit"></div>
+                </div>
+            </div>
 
-                <div id="habitsList" class="habits-list">
-                    <div class="empty-state">
-                        <span>🌱</span>
-                        <h3>Начни свой путь</h3>
-                        <p>Добавь первую привычку</p>
-                    </div>
+            <div class="stats-grid">
+                <div class="stat-card">
+                    <div class="stat-icon purple">🔥</div>
+                    <span>Активные привычки</span>
+                    <strong id="habitCount">0</strong>
+                    <small>Твои ежедневные действия</small>
                 </div>
 
-            </section>
+                <div class="stat-card">
+                    <div class="stat-icon blue">🎯</div>
+                    <span>Активные цели</span>
+                    <strong id="goalCount">0</strong>
+                    <small>То, к чему ты стремишься</small>
+                </div>
 
-            <section class="weekly-section">
+                <div class="stat-card">
+                    <div class="stat-icon green">⭐</div>
+                    <span>Всего XP</span>
+                    <strong id="totalXP">0</strong>
+                    <small>Твой накопленный опыт</small>
+                </div>
 
-                <div class="section-heading">
+                <div class="stat-card">
+                    <div class="stat-icon orange">📈</div>
+                    <span>Эффективность</span>
+                    <strong id="efficiency">0%</strong>
+                    <small>За последние 7 дней</small>
+                </div>
+            </div>
+
+            <div class="section-heading">
+                <div>
+                    <h2>Твоя неделя</h2>
+                    <p>Следи за ежедневными результатами</p>
+                </div>
+                <button class="text-button" onclick="showPage('calendar')">
+                    Полный календарь →
+                </button>
+            </div>
+
+            <div class="panel week-panel">
+                <div class="week-table-wrap">
+                    <table class="week-table" id="weekTable">
+                        <thead>
+                            <tr>
+                                <th>Привычка</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr><td>Загрузка...</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div class="bottom-grid">
+                <div class="panel">
+                    <div class="panel-heading">
+                        <div>
+                            <h3>Мои привычки</h3>
+                            <p>Сегодняшний список</p>
+                        </div>
+                        <button class="mini-button" onclick="showPage('habits')">Все →</button>
+                    </div>
+                    <div id="dashboardHabits" class="habit-list"></div>
+                </div>
+
+                <div class="panel">
+                    <div class="panel-heading">
+                        <div>
+                            <h3>Мои цели</h3>
+                            <p>Движение к результату</p>
+                        </div>
+                        <button class="mini-button" onclick="showPage('goals')">Все →</button>
+                    </div>
+                    <div id="dashboardGoals" class="goal-list"></div>
+                </div>
+            </div>
+        </section>
+
+        <section class="page" id="habits">
+            <div class="section-heading">
+                <div>
+                    <h2>Твои привычки 🔥</h2>
+                    <p>Формируй полезные действия каждый день.</p>
+                </div>
+                <button class="primary-button" onclick="openModal('habitModal')">
+                    + Новая привычка
+                </button>
+            </div>
+
+            <div id="allHabits" class="cards-grid"></div>
+        </section>
+
+        <section class="page" id="goals">
+            <div class="section-heading">
+                <div>
+                    <h2>Большие цели 🎯</h2>
+                    <p>Разбивай большие мечты на реальные шаги.</p>
+                </div>
+                <button class="primary-button" onclick="openModal('goalModal')">
+                    + Новая цель
+                </button>
+            </div>
+
+            <div id="allGoals" class="cards-grid"></div>
+        </section>
+
+        <section class="page" id="calendar">
+            <div class="section-heading">
+                <div>
+                    <h2>Календарь активности 📅</h2>
+                    <p>История выполнения привычек за текущую неделю.</p>
+                </div>
+            </div>
+            <div class="panel">
+                <div class="calendar-header">
+                    <h3>Недельный обзор</h3>
+                    <span id="calendarRange"></span>
+                </div>
+                <div id="calendarContent"></div>
+            </div>
+        </section>
+
+        <section class="page" id="statistics">
+            <div class="section-heading">
+                <div>
+                    <h2>Аналитика 📊</h2>
+                    <p>Изучай свой прогресс и результаты.</p>
+                </div>
+            </div>
+
+            <div class="stats-grid">
+                <div class="stat-card">
+                    <span>Выполнено за неделю</span>
+                    <strong id="weeklyCompleted">0</strong>
+                </div>
+                <div class="stat-card">
+                    <span>Эффективность</span>
+                    <strong id="weeklyEfficiency">0%</strong>
+                </div>
+                <div class="stat-card">
+                    <span>Уровень</span>
+                    <strong id="analyticsLevel">1</strong>
+                </div>
+            </div>
+
+            <div class="panel chart-panel">
+                <div class="panel-heading">
                     <div>
-                        <h3>Неделя</h3>
-                        <p id="weekRange">Твой недельный прогресс</p>
+                        <h3>Ежедневная активность</h3>
+                        <p>Количество выполненных привычек</p>
                     </div>
                 </div>
+                <div id="activityChart" class="chart"></div>
+            </div>
+        </section>
 
-                <div id="weeklyTracker"></div>
-
-            </section>
-
-            <section class="goals-section">
-
-                <div class="section-heading">
-                    <div>
-                        <h3>Мои цели</h3>
-                        <p>Большие мечты начинаются с действий</p>
-                    </div>
-
-                    <button class="add-button" onclick="openGoalForm()">
-                        +
-                    </button>
+        <section class="page" id="achievements">
+            <div class="section-heading">
+                <div>
+                    <h2>Достижения 🏆</h2>
+                    <p>Награды за твою последовательность.</p>
                 </div>
-
-                <div id="goalsList">
-                    <div class="empty-state">
-                        <span>🎯</span>
-                        <p>Поставь перед собой первую цель</p>
-                    </div>
-                </div>
-
-            </section>
-
-        </main>
+            </div>
+            <div id="achievementList" class="cards-grid"></div>
+        </section>
 
         <footer>
-            <p>HABITTRACKER · BUILD YOURSELF</p>
+            <span>HabitTracker PRO</span>
+            <span>Build your future, one day at a time.</span>
         </footer>
 
+    </main>
+</div>
+
+<div class="modal-overlay" id="habitModal">
+    <div class="modal">
+        <button class="modal-close" onclick="closeModal('habitModal')">×</button>
+        <span class="modal-label">NEW HABIT</span>
+        <h2>Создать привычку</h2>
+        <p>Добавь новое полезное действие.</p>
+
+        <form id="habitForm">
+            <label>Название</label>
+            <input id="habitName" maxlength="80" required placeholder="Например: Читать 20 минут">
+
+            <label>Описание</label>
+            <textarea id="habitDescription" placeholder="Почему это важно?"></textarea>
+
+            <button class="primary-button full-button">Создать привычку</button>
+        </form>
     </div>
+</div>
 
-    <div id="modal" class="modal">
-        <div class="modal-content">
-            <button class="close-button" onclick="closeModal()">×</button>
-            <div id="modalContent"></div>
-        </div>
+<div class="modal-overlay" id="goalModal">
+    <div class="modal">
+        <button class="modal-close" onclick="closeModal('goalModal')">×</button>
+        <span class="modal-label">NEW GOAL</span>
+        <h2>Новая цель</h2>
+        <p>Определи, чего хочешь достичь.</p>
+
+        <form id="goalForm">
+            <label>Название цели</label>
+            <input id="goalTitle" maxlength="120" required placeholder="Например: Выучить английский">
+
+            <label>Описание</label>
+            <textarea id="goalDescription" placeholder="Подробности цели"></textarea>
+
+            <label>Дедлайн</label>
+            <input id="goalDeadline" type="date">
+
+            <button class="primary-button full-button">Создать цель</button>
+        </form>
     </div>
+</div>
 
-    <script src="script.js"></script>
+<div id="toastContainer"></div>
 
+<script src="script.js"></script>
 </body>
 </html>
