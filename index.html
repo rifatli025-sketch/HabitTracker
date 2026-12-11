@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>HabitTracker</title>
+    <link rel="stylesheet" href="style.css">
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+</head>
+<body>
+
+    <header>
+        <h1>HabitTracker 🎯</h1>
+        <p>Твой путь к лучшей версии себя</p>
+    </header>
+
+    <main>
+        <section class="card">
+            <h2>🔥 Мои привычки</h2>
+            <input id="habitInput" placeholder="Новая привычка">
+            <button onclick="addHabit()">Добавить</button>
+            <div id="habits"></div>
+        </section>
+
+        <section class="card">
+            <h2>🎯 Мои цели</h2>
+            <input id="goalInput" placeholder="Новая цель">
+            <button onclick="addGoal()">Добавить</button>
+            <div id="goals"></div>
+        </section>
+    </main>
+
+    <script src="script.js"></script>
+</body>
+</html>
