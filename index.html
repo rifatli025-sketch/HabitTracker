@@ -1,35 +1,127 @@
+
 <!DOCTYPE html>
 <html lang="ru">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#10111a">
+
     <title>HabitTracker</title>
+
     <link rel="stylesheet" href="style.css">
     <script src="https://telegram.org/js/telegram-web-app.js"></script>
 </head>
+
 <body>
 
-    <header>
-        <h1>HabitTracker 🎯</h1>
-        <p>Твой путь к лучшей версии себя</p>
-    </header>
+    <div class="app">
 
-    <main>
-        <section class="card">
-            <h2>🔥 Мои привычки</h2>
-            <input id="habitInput" placeholder="Новая привычка">
-            <button onclick="addHabit()">Добавить</button>
-            <div id="habits"></div>
-        </section>
+        <header class="header">
+            <div>
+                <h1>Habit<span>Tracker</span></h1>
+                <p>Твой прогресс начинается сегодня.</p>
+            </div>
 
-        <section class="card">
-            <h2>🎯 Мои цели</h2>
-            <input id="goalInput" placeholder="Новая цель">
-            <button onclick="addGoal()">Добавить</button>
-            <div id="goals"></div>
-        </section>
-    </main>
+            <div class="profile" id="profile">
+                👤
+            </div>
+        </header>
+
+        <main>
+
+            <section class="welcome">
+                <p id="currentDate">ТВОЙ ДЕНЬ</p>
+                <h2>Стань лучше,<br>чем был вчера.</h2>
+                <p>Маленькие шаги создают большие результаты.</p>
+            </section>
+
+            <section class="progress-card">
+                <div class="section-heading">
+                    <h3>Твой прогресс</h3>
+                    <span id="progressPercent">0%</span>
+                </div>
+
+                <div class="progress-track">
+                    <div id="progressBar"></div>
+                </div>
+
+                <p id="progressText">Выполнено 0 из 0 привычек</p>
+            </section>
+
+            <section class="habits-section">
+
+                <div class="section-heading">
+                    <div>
+                        <h3>Мои привычки</h3>
+                        <p>Каждый день имеет значение</p>
+                    </div>
+
+                    <button class="add-button" onclick="openHabitForm()">
+                        +
+                    </button>
+                </div>
+
+                <div id="habitsList" class="habits-list">
+                    <div class="empty-state">
+                        <span>🌱</span>
+                        <h3>Начни свой путь</h3>
+                        <p>Добавь первую привычку</p>
+                    </div>
+                </div>
+
+            </section>
+
+            <section class="weekly-section">
+
+                <div class="section-heading">
+                    <div>
+                        <h3>Неделя</h3>
+                        <p id="weekRange">Твой недельный прогресс</p>
+                    </div>
+                </div>
+
+                <div id="weeklyTracker"></div>
+
+            </section>
+
+            <section class="goals-section">
+
+                <div class="section-heading">
+                    <div>
+                        <h3>Мои цели</h3>
+                        <p>Большие мечты начинаются с действий</p>
+                    </div>
+
+                    <button class="add-button" onclick="openGoalForm()">
+                        +
+                    </button>
+                </div>
+
+                <div id="goalsList">
+                    <div class="empty-state">
+                        <span>🎯</span>
+                        <p>Поставь перед собой первую цель</p>
+                    </div>
+                </div>
+
+            </section>
+
+        </main>
+
+        <footer>
+            <p>HABITTRACKER · BUILD YOURSELF</p>
+        </footer>
+
+    </div>
+
+    <div id="modal" class="modal">
+        <div class="modal-content">
+            <button class="close-button" onclick="closeModal()">×</button>
+            <div id="modalContent"></div>
+        </div>
+    </div>
 
     <script src="script.js"></script>
+
 </body>
 </html>
