@@ -4,6 +4,10 @@ const API = "/api";
 let telegramInitData = "";
 let dashboardData = null;
 let refreshTimer = null;
+let isInitialized = false;
+let isLoading = false;
+
+const tg = window.Telegram?.WebApp;
 
 // ==========================================
 // 1. ВСПОМОГАТЕЛЬНЫЕ ФУНКЦИИ
@@ -49,13 +53,26 @@ function toast(message, type = "info") {
 
     container.appendChild(notification);
 
-    setTimeout(() => {
-        notification.remove();
-    }, 3000);
+    setTimeout(() => notification.remove(), 3500);
+}
+
+function vibrate(type = "light") {
+    try {
+        tg?.HapticFeedback?.impactOccurred(type);
+    } catch (error) {
+        console.log("Haptic unavailable");
+    }
+}
+
+function setButtonLoading(button, loading) {
+    if (!button) return;
+
+    button.disabled = loading;
+    button.classList.toggle("loading", loading);
 }
 
 // ==========================================
-// 2. ЗАПРОСЫ К FLASK API
+// 2. API
 // ==========================================
 
 async function apiRequest(endpoint, options = {}) {
@@ -63,13 +80,18 @@ async function apiRequest(endpoint, options = {}) {
         throw new Error("Открой HabitTracker через Telegram.");
     }
 
+    const headers = {
+        "X-Telegram-Init-Data": telegramInitData,
+        ...options.headers
+    };
+
+    if (options.body) {
+        headers["Content-Type"] = "application/json";
+    }
+
     const response = await fetch(`${API}${endpoint}`, {
         ...options,
-        headers: {
-            "Content-Type": "application/json",
-            "X-Telegram-Init-Data": telegramInitData,
-            ...options.headers
-        }
+        headers
     });
 
     let data;
@@ -78,6 +100,11 @@ async function apiRequest(endpoint, options = {}) {
         data = await response.json();
     } catch {
         throw new Error("Сервер вернул некорректный ответ.");
+    }
+
+    if (response.status === 401 || response.status === 403) {
+        telegramInitData = "";
+        throw new Error("Авторизация истекла. Перезапусти приложение через Telegram.");
     }
 
     if (!response.ok) {
@@ -125,6 +152,8 @@ function showPage(pageName) {
     if (dashboardData) {
         renderPage(pageName, dashboardData);
     }
+
+    vibrate();
 }
 
 document.addEventListener("click", event => {
@@ -136,10 +165,14 @@ document.addEventListener("click", event => {
 });
 
 // ==========================================
-// 4. ЗАГРУЗКА ДАННЫХ
+// 4. ЗАГРУЗКА DASHBOARD
 // ==========================================
 
 async function loadDashboard(showErrors = true) {
+    if (isLoading) return;
+
+    isLoading = true;
+
     try {
         const data = await apiRequest("/dashboard");
 
@@ -156,18 +189,21 @@ async function loadDashboard(showErrors = true) {
         return data;
 
     } catch (error) {
-        console.error("Dashboard error:", error);
+        console.error("Dashboard:", error);
 
         if (showErrors) {
-            toast(error.message || "Не удалось загрузить данные", "error");
+            toast(error.message, "error");
         }
 
         throw error;
+
+    } finally {
+        isLoading = false;
     }
 }
 
 // ==========================================
-// 5. ГЛАВНАЯ СТРАНИЦА
+// 5. DASHBOARD
 // ==========================================
 
 function renderDashboard(data) {
@@ -186,6 +222,12 @@ function renderDashboard(data) {
 
     renderDashboardHabits(habits);
     renderDashboardGoals(goals);
+
+    const name = data.user?.first_name || data.user?.name;
+
+    if (name) {
+        setText("welcomeName", name);
+    }
 }
 
 function renderDashboardHabits(habits) {
@@ -212,9 +254,8 @@ function renderDashboardHabits(habits) {
             <button
                 class="habit-check ${habit.done ? "checked" : ""}"
                 onclick="toggleHabit(${Number(habit.id)})"
-                aria-label="Отметить привычку"
             >
-                ${habit.done ? "✓" : ""}
+                ${habit.done ? "✓" : "○"}
             </button>
         </div>
     `).join("");
@@ -228,17 +269,14 @@ function renderDashboardGoals(goals) {
         container.innerHTML = `
             <div class="empty-state">
                 <p>Пока нет целей</p>
-                <span>Поставь себе первую цель!</span>
+                <span>Поставь первую цель!</span>
             </div>
         `;
         return;
     }
 
     container.innerHTML = goals.slice(0, 3).map(goal => {
-        const progress = Math.max(
-            0,
-            Math.min(100, Number(goal.progress || 0))
-        );
+        const progress = Math.max(0, Math.min(100, Number(goal.progress || 0)));
 
         return `
             <div class="goal-item">
@@ -278,6 +316,7 @@ function renderHabits(habits) {
             <div class="habit-info">
                 <h3>${escapeHTML(habit.name)}</h3>
                 <p>${escapeHTML(habit.description || "")}</p>
+                <span>🔥 Серия: ${Number(habit.streak || 0)} дней</span>
             </div>
 
             <div class="habit-actions">
@@ -291,7 +330,6 @@ function renderHabits(habits) {
                 <button
                     class="delete-button"
                     onclick="deleteHabit(${Number(habit.id)})"
-                    aria-label="Удалить привычку"
                 >
                     ×
                 </button>
@@ -307,10 +345,10 @@ async function toggleHabit(habitId) {
             { method: "POST" }
         );
 
+        vibrate("medium");
+
         toast(
-            result.completed
-                ? "Привычка выполнена! +XP"
-                : "Отметка отменена"
+            result.completed ? "Привычка выполнена! +XP" : "Отметка отменена"
         );
 
         await loadDashboard(false);
@@ -329,6 +367,8 @@ async function deleteHabit(habitId) {
         });
 
         toast("Привычка удалена");
+        vibrate();
+
         await loadDashboard(false);
 
     } catch (error) {
@@ -341,18 +381,15 @@ async function deleteHabit(habitId) {
 // ==========================================
 
 async function addHabit(event) {
-    if (event) event.preventDefault();
+    event?.preventDefault();
 
     const form = getElement("habitForm");
     if (!form) return;
 
     const inputs = form.querySelectorAll("input, textarea");
 
-    const nameInput = inputs[0];
-    const descriptionInput = inputs[1];
-
-    const name = nameInput?.value.trim();
-    const description = descriptionInput?.value.trim() || "";
+    const name = inputs[0]?.value.trim();
+    const description = inputs[1]?.value.trim() || "";
 
     if (!name || name.length < 2) {
         toast("Название должно содержать минимум 2 символа", "error");
@@ -362,16 +399,15 @@ async function addHabit(event) {
     try {
         await apiRequest("/habits", {
             method: "POST",
-            body: JSON.stringify({
-                name,
-                description
-            })
+            body: JSON.stringify({ name, description })
         });
 
         form.reset();
         closeModal("habitModal");
 
         toast("Привычка создана!");
+        vibrate("medium");
+
         await loadDashboard(false);
 
     } catch (error) {
@@ -398,18 +434,16 @@ function renderGoals(goals) {
     }
 
     container.innerHTML = goals.map(goal => {
-        const progress = Math.max(
-            0,
-            Math.min(100, Number(goal.progress || 0))
-        );
+        const progress = Math.max(0, Math.min(100, Number(goal.progress || 0)));
 
         return `
             <div class="goal-item">
                 <div class="goal-info">
                     <h3>${escapeHTML(goal.title || goal.name)}</h3>
                     <p>${escapeHTML(goal.description || "")}</p>
+
                     ${goal.deadline
-                        ? `<span>${escapeHTML(goal.deadline)}</span>`
+                        ? `<span>📅 ${escapeHTML(goal.deadline)}</span>`
                         : ""}
                 </div>
 
@@ -420,10 +454,7 @@ function renderGoals(goals) {
                     </div>
 
                     <div class="progress-bar">
-                        <div
-                            class="progress-fill"
-                            style="width:${progress}%"
-                        ></div>
+                        <div class="progress-fill" style="width:${progress}%"></div>
                     </div>
 
                     <input
@@ -438,7 +469,6 @@ function renderGoals(goals) {
                 <button
                     class="delete-button"
                     onclick="deleteGoal(${Number(goal.id)})"
-                    aria-label="Удалить цель"
                 >
                     ×
                 </button>
@@ -452,20 +482,16 @@ function renderGoals(goals) {
 // ==========================================
 
 async function addGoal(event) {
-    if (event) event.preventDefault();
+    event?.preventDefault();
 
     const form = getElement("goalForm");
     if (!form) return;
 
     const inputs = form.querySelectorAll("input, textarea");
 
-    const titleInput = inputs[0];
-    const descriptionInput = inputs[1];
-    const dateInput = form.querySelector('input[type="date"]');
-
-    const title = titleInput?.value.trim();
-    const description = descriptionInput?.value.trim() || "";
-    const deadline = dateInput?.value || null;
+    const title = inputs[0]?.value.trim();
+    const description = inputs[1]?.value.trim() || "";
+    const deadline = form.querySelector('input[type="date"]')?.value || null;
 
     if (!title || title.length < 2) {
         toast("Название цели должно содержать минимум 2 символа", "error");
@@ -475,17 +501,15 @@ async function addGoal(event) {
     try {
         await apiRequest("/goals", {
             method: "POST",
-            body: JSON.stringify({
-                title,
-                description,
-                deadline
-            })
+            body: JSON.stringify({ title, description, deadline })
         });
 
         form.reset();
         closeModal("goalModal");
 
         toast("Цель создана!");
+        vibrate("medium");
+
         await loadDashboard(false);
 
     } catch (error) {
@@ -494,7 +518,7 @@ async function addGoal(event) {
 }
 
 // ==========================================
-// 10. ИЗМЕНЕНИЕ ПРОГРЕССА ЦЕЛИ
+// 10. ПРОГРЕСС ЦЕЛЕЙ
 // ==========================================
 
 async function updateGoal(goalId, progress) {
@@ -531,16 +555,15 @@ async function deleteGoal(goalId) {
 }
 
 // ==========================================
-// 11. НЕДЕЛЬНАЯ ТАБЛИЦА
+// 11. НЕДЕЛЬНЫЙ ТРЕКЕР
 // ==========================================
 
 function renderWeek(week) {
     const container = getElement("weekTable");
     if (!container) return;
 
-    const habits = Array.isArray(week)
-        ? week
-        : (week.habits || []);
+    const habits = Array.isArray(week) ? week : (week.habits || []);
+    const days = week.days || [];
 
     if (!habits.length) {
         container.innerHTML = `
@@ -550,8 +573,6 @@ function renderWeek(week) {
         `;
         return;
     }
-
-    const days = week.days || [];
 
     if (days.length) {
         container.innerHTML = `
@@ -566,6 +587,7 @@ function renderWeek(week) {
                 ${habits.map(habit => `
                     <div class="week-row">
                         <div>${escapeHTML(habit.name)}</div>
+
                         ${(habit.days || []).map(done => `
                             <div class="week-cell ${done ? "completed" : ""}">
                                 ${done ? "✓" : "·"}
@@ -593,10 +615,7 @@ function renderCalendar(week) {
     const container = getElement("calendarContent");
     if (!container) return;
 
-    const habits = Array.isArray(week)
-        ? week
-        : (week.habits || []);
-
+    const habits = Array.isArray(week) ? week : (week.habits || []);
     const days = week.days || [];
 
     if (!habits.length) {
@@ -615,6 +634,7 @@ function renderCalendar(week) {
             <div class="calendar-grid">
                 <div class="calendar-row calendar-heading">
                     <div>Привычка</div>
+
                     ${days.map(day => `
                         <div>${escapeHTML(day.label || day.name || day.date || "")}</div>
                     `).join("")}
@@ -623,6 +643,7 @@ function renderCalendar(week) {
                 ${habits.map(habit => `
                     <div class="calendar-row">
                         <div>${escapeHTML(habit.name)}</div>
+
                         ${(habit.days || []).map(done => `
                             <div class="calendar-day ${done ? "completed" : ""}">
                                 ${done ? "✓" : ""}
@@ -632,6 +653,7 @@ function renderCalendar(week) {
                 `).join("")}
             </div>
         `;
+
         return;
     }
 
@@ -643,7 +665,7 @@ function renderCalendar(week) {
 }
 
 // ==========================================
-// 13. СТАТИСТИКА
+// 13. СТАТИСТИКА И УРОВНИ
 // ==========================================
 
 function renderStats(stats) {
@@ -678,13 +700,12 @@ function renderChart(history) {
 
     const width = canvas.clientWidth || 600;
     const height = 220;
-
     const pixelRatio = window.devicePixelRatio || 1;
 
     canvas.width = width * pixelRatio;
     canvas.height = height * pixelRatio;
 
-    ctx.scale(pixelRatio, pixelRatio);
+    ctx.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
 
     const values = history.map(item =>
         typeof item === "number"
@@ -708,7 +729,6 @@ function renderChart(history) {
     const chartWidth = width - padding * 2;
     const step = chartWidth / Math.max(values.length - 1, 1);
 
-    // Линии сетки
     ctx.strokeStyle = "rgba(255,255,255,0.08)";
     ctx.lineWidth = 1;
 
@@ -721,18 +741,14 @@ function renderChart(history) {
         ctx.stroke();
     }
 
-    // Линия графика
     ctx.beginPath();
 
     values.forEach((value, index) => {
         const x = padding + index * step;
         const y = height - padding - (value / max) * chartHeight;
 
-        if (index === 0) {
-            ctx.moveTo(x, y);
-        } else {
-            ctx.lineTo(x, y);
-        }
+        if (index === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
     });
 
     ctx.strokeStyle = "#9b7cff";
@@ -741,7 +757,6 @@ function renderChart(history) {
     ctx.lineCap = "round";
     ctx.stroke();
 
-    // Точки графика
     values.forEach((value, index) => {
         const x = padding + index * step;
         const y = height - padding - (value / max) * chartHeight;
@@ -784,7 +799,7 @@ function renderAchievements(achievements) {
 }
 
 // ==========================================
-// 15. ОБНОВЛЕНИЕ СТРАНИЦЫ
+// 15. ОБНОВЛЕНИЕ СТРАНИЦ
 // ==========================================
 
 function renderPage(pageName, data) {
@@ -848,26 +863,20 @@ document.addEventListener("click", event => {
     const closeButton = event.target.closest("[data-close-modal]");
 
     if (closeButton) {
-        const modalId = closeButton.dataset.closeModal;
-        closeModal(modalId);
+        closeModal(closeButton.dataset.closeModal);
     }
 });
 
 // ==========================================
-// 17. ПОДКЛЮЧЕНИЕ ФОРМ
+// 17. ФОРМЫ
 // ==========================================
 
 document.addEventListener("DOMContentLoaded", () => {
     const habitForm = getElement("habitForm");
     const goalForm = getElement("goalForm");
 
-    if (habitForm) {
-        habitForm.addEventListener("submit", addHabit);
-    }
-
-    if (goalForm) {
-        goalForm.addEventListener("submit", addGoal);
-    }
+    habitForm?.addEventListener("submit", addHabit);
+    goalForm?.addEventListener("submit", addGoal);
 });
 
 // ==========================================
@@ -875,8 +884,9 @@ document.addEventListener("DOMContentLoaded", () => {
 // ==========================================
 
 async function initializeApp() {
+    if (isInitialized) return;
+
     try {
-        // Подключаем Telegram SDK
         if (!window.Telegram?.WebApp) {
             await new Promise((resolve, reject) => {
                 const script = document.createElement("script");
@@ -889,41 +899,71 @@ async function initializeApp() {
             });
         }
 
-        const tg = window.Telegram?.WebApp;
+        const telegram = window.Telegram?.WebApp;
 
-        if (!tg || !tg.initData) {
+        if (!telegram || !telegram.initData) {
             toast("Открой HabitTracker через Telegram.", "error");
             return;
         }
 
-        // Инициализация приложения
-        tg.ready();
-        tg.expand();
+        telegram.ready();
+        telegram.expand();
 
-        telegramInitData = tg.initData;
+        telegramInitData = telegram.initData;
 
-        // Загружаем данные
+        if (telegram.themeParams) {
+            document.documentElement.style.setProperty(
+                "--tg-bg-color",
+                telegram.themeParams.bg_color || "#111111"
+            );
+
+            document.documentElement.style.setProperty(
+                "--tg-text-color",
+                telegram.themeParams.text_color || "#ffffff"
+            );
+        }
+
         await loadDashboard();
 
-        // Обновляем данные каждые 30 секунд
+        isInitialized = true;
+
         if (refreshTimer) {
             clearInterval(refreshTimer);
         }
 
         refreshTimer = setInterval(() => {
-            loadDashboard(false);
+            if (!document.hidden && telegramInitData) {
+                loadDashboard(false).catch(console.error);
+            }
         }, 30000);
 
-        console.log("HabitTracker успешно запущен!");
+        console.log("HabitTracker запущен!");
 
     } catch (error) {
         console.error("Initialization error:", error);
-        toast("Не удалось подключить HabitTracker.", "error");
+        toast(error.message || "Не удалось подключить HabitTracker.", "error");
     }
 }
 
 // ==========================================
-// 19. ЗАПУСК
+// 19. СОБЫТИЯ TELEGRAM
+// ==========================================
+
+document.addEventListener("visibilitychange", () => {
+    if (!document.hidden && isInitialized) {
+        loadDashboard(false).catch(console.error);
+    }
+});
+
+if (tg) {
+    tg.BackButton?.onClick(() => {
+        showPage("dashboard");
+        tg.BackButton.hide();
+    });
+}
+
+// ==========================================
+// 20. ЗАПУСК
 // ==========================================
 
 initializeApp();
