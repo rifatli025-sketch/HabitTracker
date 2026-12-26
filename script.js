@@ -29,7 +29,17 @@ const today = () => dateKey(new Date());
 const parseDay = s => new Date(s + "T12:00:00");
 const fmt = (d,opts) => d.toLocaleDateString("ru-RU",opts);
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2,9);
-const storeKey = "habit-studio-v1";
+const profilesKey = "habit-studio-profiles-v1";
+let profiles;
+try {
+  profiles=JSON.parse(localStorage.getItem(profilesKey) || "null");
+} catch {}
+if(!profiles || !Array.isArray(profiles.items) || !profiles.items.length){
+  profiles={active:"default",items:[{id:"default",name:"Мой профиль"}]};
+}
+if(!profiles.items.some(p=>p.id===profiles.active)) profiles.active=profiles.items[0].id;
+const storeKey = profiles.active==="default" ? "habit-studio-v1" : "habit-studio-v1-"+profiles.active;
+const currentProfile=()=>profiles.items.find(p=>p.id===profiles.active);
 const sample = () => {
   const now = new Date();
   const names = ["Читать 20 минут","Утренняя прогулка","Английский язык","План на день"];
@@ -116,6 +126,9 @@ function dashboard() {
     "<div class='columns'><section class='panel'>"+heading("Привычки на сегодня","Отметь выполненные действия.",btn("Все →","page","habits","text-button"))+
     "<div class='list'>"+(total?state.habits.slice(0,5).map(h=>habitCard(h,true)).join(""):empty("Добавь первую привычку."))+"</div></section>"+
     "<section class='panel'>"+heading("Активность","Выполнения за последние 7 дней.")+chart()+"</section></div>"+
+    "<section class='panel focus-panel'>"+heading("Фокус дня","Запиши главное дело и включи таймер.")+
+    "<label>Главная задача<input id='focusNote' maxlength='120' placeholder='Что важно сегодня?' value='"+esc(state.focusDate===today()?state.focusNote || "":"")+"'></label>"+
+    "<div class='focus-controls'><strong id='focusClock'>"+clockText(focusSeconds())+"</strong>"+btn(focusRunning?"Пауза":"Старт","focus-toggle","","primary")+btn("Сброс","focus-reset")+"</div></section>"+
     "<section class='panel' style='margin-top:18px'>"+heading("Мои цели","Текущие результаты.",btn("Все →","page","goals","text-button"))+
     "<div class='cards'>"+(state.goals.length?state.goals.slice(0,3).map(g=>goalCard(g,true)).join(""):empty("Пока нет целей."))+"</div></section>";
 }
@@ -149,7 +162,9 @@ function achievements() {
   return "<div class='cards'>"+list.map(([name,desc,unlocked])=>"<article class='item'><div class='mini-icon'>"+icon("achievements")+"</div><h3>"+name+"</h3><p>"+desc+"</p><small>"+(unlocked?"Получено":"Пока закрыто")+"</small></article>").join("")+"</div>";
 }
 function settings() {
-  return "<section class='panel'>"+heading("Данные приложения","Данные хранятся в этом браузере.")+
+  return "<section class='panel'>"+heading("Локальные профили","Профили доступны в этом браузере без входа и синхронизации.",btn("+ Профиль","new-profile","","primary"))+
+    "<div class='list'>"+profiles.items.map(p=>"<div class='item split'><b>"+esc(p.name)+"</b>"+(p.id===profiles.active?"<small>Активен</small>":btn("Переключить","switch-profile",p.id))+"</div>").join("")+"</div></section>"+
+    "<section class='panel' style='margin-top:18px'>"+heading("Данные приложения","Данные хранятся в этом браузере.")+
     "<p class='muted'>"+(state.demo?"Сейчас включены демонстрационные данные. Их можно удалить и начать с чистого листа.":"Вы используете личные данные.")+"</p><div class='item-actions'>"+
     btn("Экспорт JSON","export")+btn("Импорт JSON","import")+btn("Очистить данные","reset")+btn("Загрузить примеры","demo")+"</div></section>";
 }
@@ -160,6 +175,7 @@ function render() {
   $("todayLabel").textContent=fmt(new Date(),{day:"numeric",month:"long",weekday:"short"});
   const points=xp(), level=Math.floor(points/100)+1;
   $("level").textContent=level; $("levelBar").style.width=points%100+"%";
+  document.querySelector(".profile b").textContent=currentProfile().name;
   $("xpLabel").textContent=points+" XP · до уровня "+level*100;
   const m=metrics();
   const views={
@@ -174,6 +190,12 @@ function render() {
 }
 
 function openEditor(type,id="") {
+  if(type==="profile"){
+    editing={type,id};
+    $("editorTitle").textContent="Новый локальный профиль";
+    $("fields").innerHTML="<label>Имя профиля<input name='name' required minlength='2' maxlength='40' placeholder='Например, Алекс'></label>";
+    $("editor").showModal();$("fields").querySelector("input").focus();return;
+  }
   const isHabit=type==="habit";
   const record=(isHabit?state.habits:state.goals).find(x=>x.id===id);
   editing={type,id};
@@ -190,6 +212,16 @@ $("editorForm").addEventListener("submit",event=>{
   event.preventDefault();
   const data=new FormData(event.currentTarget), name=String(data.get("name")).trim();
   if(name.length<2){notify("Введите минимум 2 символа");return;}
+  if(editing.type==="profile"){
+    const id=uid();
+    profiles.items.push({id,name});profiles.active=id;
+    try{
+      localStorage.setItem("habit-studio-v1-"+id,JSON.stringify({version:1,theme:state.theme,demo:false,habits:[],goals:[]}));
+      localStorage.setItem(profilesKey,JSON.stringify(profiles));
+      location.reload();
+    }catch{notify("Не удалось создать профиль");}
+    return;
+  }
   const list=editing.type==="habit"?state.habits:state.goals;
   let record=list.find(x=>x.id===editing.id);
   if(!record){
@@ -216,6 +248,19 @@ document.addEventListener("click",event=>{
   const button=event.target.closest("[data-action]");
   if(!button)return;
   const {action,id}=button.dataset;
+  if(action==="new-profile"){openEditor("profile");return;}
+  if(action==="switch-profile"){
+    if(!profiles.items.some(p=>p.id===id))return;
+    try{profiles.active=id;localStorage.setItem(profilesKey,JSON.stringify(profiles));location.reload();}
+    catch{notify("Не удалось переключить профиль");}
+    return;
+  }
+  if(action==="focus-toggle"){
+    if(focusRunning){remaining=focusSeconds();focusRunning=false;}
+    else{if(remaining<=0)remaining=1500;focusEnd=Date.now()+remaining*1000;focusRunning=true;}
+    render();return;
+  }
+  if(action==="focus-reset"){focusRunning=false;remaining=1500;render();return;}
   if(action==="close"){$("editor").close();return;}
   if(action==="new-habit" || action==="edit-habit"){openEditor("habit",id);return;}
   if(action==="new-goal" || action==="edit-goal"){openEditor("goal",id);return;}
@@ -249,10 +294,22 @@ document.addEventListener("click",event=>{
   if(action==="import")$("importFile").click();
 });
 document.addEventListener("input",event=>{
+  if(event.target.id==="focusNote"){
+    state.focusNote=event.target.value;state.focusDate=today();save();
+  }
   if(event.target.id==="search"){
     search=event.target.value;$("habitResults").innerHTML=filteredHabits();
   }
 });
+let remaining=1500,focusRunning=false,focusEnd=0;
+function focusSeconds(){return focusRunning?Math.max(0,Math.ceil((focusEnd-Date.now())/1000)):remaining;}
+function clockText(s){return String(Math.floor(s/60)).padStart(2,"0")+":"+String(s%60).padStart(2,"0");}
+setInterval(()=>{
+  if(!focusRunning)return;
+  const seconds=focusSeconds();
+  if($("focusClock"))$("focusClock").textContent=clockText(seconds);
+  if(seconds===0){focusRunning=false;remaining=1500;notify("Фокус-сессия завершена!");render();}
+},500);
 $("themeButton").addEventListener("click",()=>{
   state.theme=state.theme==="dark"?"light":"dark";save();applyTheme();
 });
